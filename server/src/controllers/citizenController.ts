@@ -1,0 +1,230 @@
+import { Request, Response } from 'express';
+import multer from 'multer';
+import { prisma } from '../config/prisma.js';
+import { SpeechToTextFactory } from '../integrations/speech/SpeechToTextProvider.js';
+import { AIFactory } from '../integrations/ai/AIProvider.js';
+import { emitEvent } from '../sockets/socketHandler.js';
+
+const storage = multer.memoryStorage();
+export const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 }
+});
+
+export async function handleVoiceComplaint(req: Request, res: Response) {
+  try {
+    const file = req.file;
+    const bodyDescription = req.body.description || '';
+    const citizenName = req.body.citizenName || 'Rahul K';
+    const phone = req.body.phone || '+91 98XXX 2481';
+    const inputLocation = req.body.location || 'Anna Nagar';
+    const inputDept = req.body.department || req.body.category || '';
+
+    const stt = SpeechToTextFactory.getProvider();
+    const sttResult = await stt.transcribeAudio(file ? file.buffer : 'mock_audio.wav');
+    const finalTranscript = bodyDescription ? `${bodyDescription}. Spoken audio: "${sttResult.transcript}"` : sttResult.transcript;
+
+    const ai = AIFactory.getProvider();
+    const analysis = await ai.analyzeComplaint(finalTranscript, bodyDescription);
+
+    const targetDeptName = inputDept || analysis.department;
+
+    let dept = await prisma.department.findFirst({
+      where: {
+        OR: [
+          { name: targetDeptName },
+          { name: { contains: targetDeptName } },
+          { code: targetDeptName.toUpperCase() }
+        ]
+      }
+    });
+
+    if (!dept) {
+      dept = await prisma.department.findFirst({ where: { name: analysis.department } }) 
+        || await prisma.department.findFirst() 
+        || await prisma.department.create({
+          data: { name: targetDeptName || 'Water Board', code: 'DEPT', slaHours: 24 }
+        });
+    }
+
+    const officer = await prisma.officer.findFirst({
+      where: { departmentId: dept.id },
+      include: { user: true }
+    });
+
+    const count = await prisma.complaint.count();
+    const complaintNumber = `CMP-${10452 + count + Math.floor(Math.random() * 50)}`;
+    const slaDeadline = new Date(Date.now() + (dept.slaHours || 24) * 3600 * 1000);
+
+    let citizen = await prisma.citizen.findFirst({ where: { phone } });
+    if (!citizen) {
+      citizen = await prisma.citizen.create({
+        data: { name: citizenName, phone, preferredLanguage: sttResult.detectedLanguage, zone: analysis.zone }
+      });
+    }
+
+    const complaint = await prisma.complaint.create({
+      data: {
+        complaintNumber,
+        citizenId: citizen.id,
+        category: inputDept || analysis.category,
+        subcategory: analysis.subcategory || 'Citizen Helpline Grievance',
+        description: finalTranscript,
+        transcript: sttResult.transcript,
+        aiSummary: analysis.summary,
+        language: sttResult.detectedLanguage,
+        sentiment: analysis.sentiment,
+        priority: analysis.priority,
+        urgency: analysis.urgency,
+        emergencyDetected: analysis.emergency,
+        emergencyType: analysis.emergencyType,
+        location: inputLocation || analysis.location,
+        zone: analysis.zone,
+        departmentId: dept.id,
+        assignedOfficerId: officer ? officer.id : null,
+        status: 'ASSIGNED',
+        slaHours: dept.slaHours,
+        slaDeadline,
+        aiConfidence: analysis.confidence.classification
+      },
+      include: {
+        department: true,
+        assignedOfficer: { include: { user: true } },
+        citizen: true
+      }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        action: 'COMPLAINT_RAISED',
+        departmentId: dept.id,
+        entityType: 'COMPLAINT',
+        entityId: complaint.complaintNumber,
+        details: `Complaint ${complaint.complaintNumber} submitted by citizen ${citizenName} and routed to ${dept.name} (${officer ? officer.user.name : 'Department Lead'})`
+      }
+    });
+
+    emitEvent('complaint:created', complaint);
+    if (analysis.emergency) {
+      emitEvent('emergency:detected', { complaintId: complaint.complaintNumber, type: analysis.emergencyType });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: `Complaint transcribed and routed directly to ${dept.name} Admin!`,
+      data: {
+        complaintNumber: complaint.complaintNumber,
+        transcript: sttResult.transcript,
+        transcriptEnglish: sttResult.transcriptEnglish,
+        detectedLanguage: sttResult.detectedLanguage,
+        category: complaint.category,
+        subcategory: complaint.subcategory,
+        priority: complaint.priority,
+        assignedDepartment: dept.name,
+        assignedTeam: analysis.recommendedTeam,
+        recommendedAction: analysis.recommendedAction,
+        assignedOfficer: officer ? officer.user.name : 'Arun Kumar',
+        slaHours: dept.slaHours,
+        status: 'Assigned',
+        timeline: [
+          { step: 'Voice Received', status: 'Completed', time: 'Just now' },
+          { step: 'STT Transcribed', status: 'Completed', time: 'Just now' },
+          { step: `Assigned to ${dept.name} Admin`, status: 'Active', time: 'Just now' },
+          { step: `Field Worker (${officer ? officer.user.name : 'Lead'}) Action`, status: 'Pending', time: 'Target SLA' },
+          { step: 'Resolution Verification & Citizen Notification', status: 'Pending', time: 'Pending' }
+        ]
+      }
+    });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: error.message } });
+  }
+}
+
+export async function submitCitizenComplaint(req: Request, res: Response) {
+  return handleVoiceComplaint(req, res);
+}
+
+export async function trackComplaint(req: Request, res: Response) {
+  try {
+    const complaintNum = String(req.params.complaintNumber || '').toUpperCase();
+    const complaint = await prisma.complaint.findFirst({
+      where: { OR: [{ complaintNumber: complaintNum }, { id: complaintNum }] },
+      include: {
+        department: true,
+        assignedOfficer: { include: { user: true } },
+        citizen: true
+      }
+    });
+
+    if (!complaint) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'NOT_FOUND', message: `No complaint found for ID: ${complaintNum}` }
+      });
+    }
+
+    const logs = await prisma.auditLog.findMany({
+      where: { entityId: complaint.complaintNumber },
+      include: { actor: true },
+      orderBy: { createdAt: 'asc' }
+    });
+
+    const now = new Date();
+    const diffMs = complaint.slaDeadline.getTime() - now.getTime();
+    let remainingTime = "On Schedule";
+
+    if (complaint.status !== 'RESOLVED' && complaint.status !== 'CLOSED') {
+      if (diffMs <= 0) {
+        remainingTime = "SLA Breached";
+      } else {
+        const hours = Math.floor(diffMs / (1000 * 60 * 60));
+        const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+        remainingTime = `${hours}h ${mins}m remaining`;
+      }
+    }
+
+    const timeline = logs.length > 0 ? logs.map(l => ({
+      step: l.action,
+      status: 'Completed',
+      time: l.createdAt.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }),
+      details: l.details,
+      actor: l.actor?.name || 'System / Admin'
+    })) : [
+      { step: 'Call / Voice Intake', status: 'Completed', time: complaint.createdAt.toLocaleTimeString() },
+      { step: `Assigned to ${complaint.department.name}`, status: 'Completed', time: complaint.createdAt.toLocaleTimeString() },
+      { step: `Field Worker ${complaint.assignedOfficer?.user.name || 'Arun Kumar'} Action`, status: complaint.status === 'IN_PROGRESS' ? 'In Progress' : complaint.status === 'RESOLVED' ? 'Completed' : 'Assigned', time: 'Active' },
+      { step: 'Resolution Verification & Citizen Notification', status: complaint.status === 'RESOLVED' ? 'Completed' : 'Pending', time: complaint.resolvedAt ? complaint.resolvedAt.toLocaleTimeString() : 'Pending' }
+    ];
+
+    return res.json({
+      success: true,
+      data: {
+        complaintNumber: complaint.complaintNumber,
+        category: complaint.category,
+        subcategory: complaint.subcategory,
+        location: complaint.location,
+        zone: complaint.zone,
+        priority: complaint.priority,
+        status: complaint.status === 'IN_PROGRESS' ? 'In Progress' : complaint.status === 'RESOLVED' ? 'Resolved' : 'Assigned',
+        department: complaint.department.name,
+        assignedTeam: `${complaint.zone} Response Team`,
+        assignedOfficer: complaint.assignedOfficer?.user.name || 'Arun Kumar',
+        officerPhone: complaint.assignedOfficer?.user.phone || '+91 98400 11223',
+        slaRemaining: remainingTime,
+        aiSummary: complaint.aiSummary || complaint.description,
+        transcript: complaint.transcript,
+        created: complaint.createdAt.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }),
+        updated: complaint.updatedAt.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }),
+        timeline,
+        actionLogs: logs.map(l => ({
+          action: l.action,
+          actorName: l.actor?.name || 'System / Admin',
+          details: l.details,
+          timestamp: l.createdAt.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })
+        }))
+      }
+    });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: error.message } });
+  }
+}
