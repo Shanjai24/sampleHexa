@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+﻿import { Request, Response } from 'express';
 import { prisma } from '../config/prisma.js';
 
 export async function getDepartments(req: Request, res: Response) {
@@ -11,10 +11,10 @@ export async function getDepartments(req: Request, res: Response) {
       }
     });
 
-    const formatted = departments.map(d => {
-      const activeComplaints = d.complaints.filter(c => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length;
+    const formatted = departments.map((d: any) => {
+      const activeComplaints = d.complaints.filter((c: any) => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length;
       const totalComplaints = d.complaints.length;
-      const resolvedComplaints = d.complaints.filter(c => c.status === 'RESOLVED' || c.status === 'CLOSED').length;
+      const resolvedComplaints = d.complaints.filter((c: any) => c.status === 'RESOLVED' || c.status === 'CLOSED').length;
       const slaCompliance = totalComplaints > 0 ? Math.round((resolvedComplaints / totalComplaints) * 100) : 95;
       const adminUser = d.users[0];
 
@@ -31,7 +31,7 @@ export async function getDepartments(req: Request, res: Response) {
         officerCount: d.officers.length,
         activeComplaints,
         slaCompliance: `${slaCompliance}%`,
-        officers: d.officers.map(o => ({
+        officers: d.officers.map((o: any) => ({
           id: o.id,
           name: o.user.name,
           designation: o.designation,
@@ -81,12 +81,12 @@ export async function getDepartmentDashboard(req: Request, res: Response) {
 
     const now = new Date();
     const totalComplaints = complaints.length;
-    const resolved = complaints.filter(c => c.status === 'RESOLVED' || c.status === 'CLOSED').length;
-    const pending = complaints.filter(c => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length;
-    const slaBreached = complaints.filter(c => c.status !== 'RESOLVED' && c.status !== 'CLOSED' && c.slaDeadline < now).length;
-    const emergencyCount = complaints.filter(c => c.emergencyDetected || c.priority === 'CRITICAL').length;
+    const resolved = complaints.filter((c: any) => c.status === 'RESOLVED' || c.status === 'CLOSED').length;
+    const pending = complaints.filter((c: any) => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length;
+    const slaBreached = complaints.filter((c: any) => c.status !== 'RESOLVED' && c.status !== 'CLOSED' && c.slaDeadline < now).length;
+    const emergencyCount = complaints.filter((c: any) => c.emergencyDetected || c.priority === 'CRITICAL').length;
 
-    const formattedComplaints = complaints.map(c => {
+    const formattedComplaints = complaints.map((c: any) => {
       const diffMs = c.slaDeadline.getTime() - now.getTime();
       let slaRemaining = "Resolved";
 
@@ -122,20 +122,27 @@ export async function getDepartmentDashboard(req: Request, res: Response) {
       };
     });
 
-    const formattedWorkers = department.officers.map(o => ({
-      id: o.id,
-      userId: o.userId,
-      name: o.user.name,
-      email: o.user.email,
-      phone: o.user.phone || '+91 98400 11223',
-      designation: o.designation,
-      zone: o.zone,
-      status: o.availabilityStatus,
-      activeComplaintsCount: o.assignedComplaints.filter(c => c.status !== 'RESOLVED' && c.status !== 'CLOSED').length,
-      performanceScore: o.performanceScore
-    }));
+    const formattedWorkers = department.officers.map((o: any) => {
+      const activeTasks = o.assignedComplaints.filter((c: any) => c.status !== 'RESOLVED' && c.status !== 'CLOSED');
+      const completedTasks = o.assignedComplaints.filter((c: any) => c.status === 'RESOLVED' || c.status === 'CLOSED');
+      return {
+        id: o.id,
+        userId: o.userId,
+        name: o.user.name,
+        email: o.user.email,
+        phone: o.user.phone || '+91 98400 11223',
+        designation: o.designation,
+        zone: o.zone,
+        status: o.availabilityStatus,
+        activeComplaintsCount: activeTasks.length,
+        completedTasksCount: completedTasks.length,
+        performanceScore: o.performanceScore,
+        activeTasks: activeTasks.map((c: any) => ({ id: c.complaintNumber, category: c.category, location: c.location, status: c.status })),
+        completedTasks: completedTasks.map((c: any) => ({ id: c.complaintNumber, category: c.category, location: c.location, resolvedAt: c.resolvedAt || c.updatedAt }))
+      };
+    });
 
-    const formattedLogs = auditLogs.map(l => ({
+    const formattedLogs = auditLogs.map((l: any) => ({
       id: l.id,
       action: l.action,
       actorName: l.actor?.name || 'Department Admin / AI System',
@@ -200,3 +207,4 @@ export async function createDepartment(req: Request, res: Response) {
     return res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: error.message } });
   }
 }
+

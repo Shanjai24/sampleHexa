@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { 
   LayoutDashboard, 
   Building2,
@@ -27,7 +27,7 @@ export default function Sidebar({ currentView, setCurrentView, currentUser, setC
   const isSuperAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN' || currentUser?.name?.includes('Administrator');
   const isDeptAdmin = role === 'DEPT_ADMIN' || currentUser?.role?.includes('Dept') || currentUser?.name?.includes('Admin');
   const isWorker = role === 'WORKER' || role === 'OFFICER' || currentUser?.role?.includes('Worker') || currentUser?.name?.includes('Arun');
-  const isCitizen = role === 'CITIZEN' || currentUser?.role?.includes('Citizen') || currentUser?.name?.includes('Rahul');
+  const isCitizen = role === 'CITIZEN' || currentUser?.role?.toLowerCase().includes('citizen') || currentUser?.view === 'citizen-portal' || currentUser?.name?.toLowerCase().includes('rahul');
 
   const mainNav = [
     { id: 'super-admin', label: 'Overall Org Control', icon: ShieldCheck, show: isSuperAdmin },
@@ -191,3 +191,4 @@ export default function Sidebar({ currentView, setCurrentView, currentUser, setC
     </aside>
   );
 }
+

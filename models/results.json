@@ -1,0 +1,69 @@
+{
+  "category": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "classes": [
+      "Electricity",
+      "Health",
+      "Municipal",
+      "Other",
+      "Police",
+      "Transport",
+      "Water"
+    ]
+  },
+  "problemType": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "classes": [
+      "Billing Issue",
+      "Bus Delay",
+      "Doctor Absence",
+      "Garbage Pile",
+      "Hospital Supplies",
+      "Meter Defect",
+      "Mosquito Hazard",
+      "No Supply",
+      "Noise Complaint",
+      "Open Manhole",
+      "Pipe Damage",
+      "Potholes",
+      "Power Outage",
+      "Sanitation",
+      "Theft",
+      "Traffic Signal",
+      "Traffic Violation",
+      "Transformer Fire",
+      "Voltage Fluctuation",
+      "Water Quality"
+    ]
+  },
+  "urgency": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "classes": [
+      "Emergency",
+      "High",
+      "Low",
+      "Medium"
+    ]
+  },
+  "sentiment": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "classes": [
+      "Frustrated",
+      "Negative",
+      "Neutral",
+      "Positive"
+    ]
+  }
+}

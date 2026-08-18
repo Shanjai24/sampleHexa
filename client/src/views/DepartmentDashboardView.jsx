@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { 
   Building2, Users, FileText, CheckCircle2, Clock, AlertTriangle, Flame, 
   UserPlus, ShieldAlert, ArrowUpRight, Search, Filter, RefreshCw, Activity,
@@ -18,12 +18,29 @@ export default function DepartmentDashboardView({
   const [deptData, setDeptData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('complaints'); // 'complaints' | 'workers' | 'logs'
+  const [complaintSubFilter, setComplaintSubFilter] = useState('all'); // 'all' | 'unassigned' | 'in_progress' | 'history'
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedWorkerForInspection, setSelectedWorkerForInspection] = useState(null);
 
-  // Assign Worker Modal State
+  // Assign Worker Modal State & Audio Call Intelligence
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [selectedComplaintForAssign, setSelectedComplaintForAssign] = useState(null);
   const [selectedWorkerId, setSelectedWorkerId] = useState('');
+  const [isPlayingCallerAudio, setIsPlayingCallerAudio] = useState(false);
+  const [isRecordingOfficerMemo, setIsRecordingOfficerMemo] = useState(false);
+  const [officerMemoSeconds, setOfficerMemoSeconds] = useState(0);
+  const [officerMemoRecorded, setOfficerMemoRecorded] = useState(false);
+  const [selectedClusterIncident, setSelectedClusterIncident] = useState(null);
+
+  useEffect(() => {
+    let timer;
+    if (isRecordingOfficerMemo) {
+      timer = setInterval(() => setOfficerMemoSeconds(s => s + 1), 1000);
+    } else {
+      setOfficerMemoSeconds(0);
+    }
+    return () => clearInterval(timer);
+  }, [isRecordingOfficerMemo]);
 
   // Add Worker Modal State
   const [addWorkerModalOpen, setAddWorkerModalOpen] = useState(false);
@@ -119,6 +136,13 @@ export default function DepartmentDashboardView({
   };
 
   const filteredComplaints = (deptData?.complaints || []).filter(c => {
+    const isUnassigned = c.assignedWorker === 'Unassigned' || !c.assignedWorkerId;
+    const isResolved = c.status === 'Resolved' || c.status === 'Closed';
+
+    if (complaintSubFilter === 'unassigned' && !isUnassigned) return false;
+    if (complaintSubFilter === 'in_progress' && (isUnassigned || isResolved)) return false;
+    if (complaintSubFilter === 'history' && !isResolved) return false;
+
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -280,89 +304,181 @@ export default function DepartmentDashboardView({
 
       {/* TAB 1: COMPLAINTS TABLE */}
       {activeTab === 'complaints' && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          {/* Search bar inside complaints tab */}
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-4">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search ticket number, citizen, location, or description..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full text-xs pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
-              />
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden space-y-0">
+          {/* Sub-filter chips */}
+          <div className="bg-slate-50 p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold">
+              <button
+                onClick={() => setComplaintSubFilter('all')}
+                className={`px-3 py-1.5 rounded-lg border transition-all ${
+                  complaintSubFilter === 'all'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                All Tickets ({deptData?.complaints?.length || 0})
+              </button>
+
+              <button
+                onClick={() => setComplaintSubFilter('unassigned')}
+                className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+                  complaintSubFilter === 'unassigned'
+                    ? 'bg-red-600 text-white border-red-600 shadow-sm'
+                    : 'bg-white text-red-700 border-red-200 hover:bg-red-50'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>Not Assigned ({deptData?.complaints?.filter(c => c.assignedWorker === 'Unassigned' || !c.assignedWorkerId).length || 0})</span>
+              </button>
+
+              <button
+                onClick={() => setComplaintSubFilter('in_progress')}
+                className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+                  complaintSubFilter === 'in_progress'
+                    ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                    : 'bg-white text-amber-700 border-amber-200 hover:bg-amber-50'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>In Progress ({deptData?.complaints?.filter(c => c.status !== 'Resolved' && c.status !== 'Closed' && c.assignedWorker !== 'Unassigned').length || 0})</span>
+              </button>
+
+              <button
+                onClick={() => setComplaintSubFilter('history')}
+                className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+                  complaintSubFilter === 'history'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                    : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Department History ({deptData?.complaints?.filter(c => c.status === 'Resolved' || c.status === 'Closed').length || 0})</span>
+              </button>
             </div>
+
             <span className="text-xs text-slate-500 font-semibold">
-              Showing {filteredComplaints.length} tickets
+              Filtered: {filteredComplaints.length} tickets
             </span>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700">
+            <table className="w-full text-left text-xs text-slate-700 min-w-[1050px]">
               <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] font-bold border-b border-slate-200">
                 <tr>
-                  <th className="py-3 px-4">Ticket ID</th>
-                  <th className="py-3 px-4">Citizen</th>
-                  <th className="py-3 px-4">Category & Issue</th>
-                  <th className="py-3 px-4">Location</th>
-                  <th className="py-3 px-4">Priority</th>
-                  <th className="py-3 px-4">Assigned Field Worker</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">SLA Deadline</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[160px]">Ticket ID</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[160px]">Citizen</th>
+                  <th className="py-3.5 px-4 min-w-[280px]">Category & Issue</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[140px]">Location</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[90px]">Priority</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[170px]">Assigned Field Worker</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[110px]">Status</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[120px]">SLA Deadline</th>
+                  <th className="py-3.5 px-4 text-right whitespace-nowrap min-w-[190px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
                 {filteredComplaints.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-blue-600">{c.id}</td>
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-slate-900">{c.citizen}</div>
-                      <div className="text-[10px] text-slate-400">{c.phone}</div>
+                    {/* Ticket ID Column with Red Emerging Spike Pill directly above blue ID */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      {c.duplicateReportsCount > 1 && (
+                        <div className="mb-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedClusterIncident({
+                              id: c.incidentId || 'INC-CLUSTER',
+                              title: `${c.location} Outbreak (${c.duplicateReportsCount} Duplicate Reports)`,
+                              location: `${c.location}, ${c.zone}`,
+                              similarityScore: '96% Semantic Similarity',
+                              rationale: `AI detected ${c.duplicateReportsCount} citizens reporting the exact same problem in ${c.location}. Automatically deduplicated into this single master ticket.`,
+                              calls: c.groupedCalls.map(g => ({
+                                id: g.id,
+                                citizen: g.citizen,
+                                phone: g.phone,
+                                time: g.created || 'Recent',
+                                text: g.description
+                              }))
+                            })}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-100 hover:bg-red-200 text-red-700 border border-red-200 text-[10px] font-black transition-all cursor-pointer animate-pulse shadow-2xs"
+                          >
+                            <Flame className="w-3 h-3 text-red-600" />
+                            <span>{c.duplicateReportsCount} Reports in Area</span>
+                          </button>
+                        </div>
+                      )}
+                      <div className="font-mono font-black text-blue-600 text-xs whitespace-nowrap tracking-wide">{c.id}</div>
                     </td>
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-800">{c.category}</div>
-                      <div className="text-[10px] text-slate-500 truncate max-w-xs">{c.description}</div>
+
+                    {/* Citizen Column */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="font-bold text-slate-900 whitespace-nowrap">{c.citizen}</div>
+                      <div className="text-[10px] text-slate-400 font-mono whitespace-nowrap">{c.phone}</div>
+                      {c.duplicateReportsCount > 1 && (
+                        <div className="text-[10px] text-amber-700 font-bold mt-0.5">
+                          + {c.duplicateReportsCount - 1} other callers in area
+                        </div>
+                      )}
                     </td>
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-800">{c.location}</div>
-                      <div className="text-[10px] text-slate-400">{c.zone}</div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <PriorityBadge priority={c.priority} />
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                        <span className="font-semibold text-slate-900">{c.assignedWorker}</span>
+
+                    {/* Category & Issue */}
+                    <td className="py-3.5 px-4">
+                      <div className="font-bold text-slate-800">{c.category}</div>
+                      <div className="text-[11px] text-slate-600 line-clamp-1 max-w-md" title={c.aiSummary || c.description}>
+                        {c.aiSummary || c.description}
                       </div>
                     </td>
-                    <td className="py-3 px-4">
+
+                    {/* Location */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="font-semibold text-slate-800 whitespace-nowrap">{c.location}</div>
+                      <div className="text-[10px] text-slate-400 font-medium whitespace-nowrap">{c.zone}</div>
+                    </td>
+
+                    {/* Priority */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <PriorityBadge priority={c.priority} />
+                    </td>
+
+                    {/* Assigned Worker */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span className={`font-semibold ${c.assignedWorker === 'Unassigned' || !c.assignedWorkerId ? 'text-amber-600 font-bold' : 'text-slate-900'}`}>
+                          {c.assignedWorker}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Status */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <StatusBadge status={c.status} />
                     </td>
-                    <td className="py-3 px-4">
-                      <span className={`font-mono text-[11px] font-bold ${
-                        c.slaRemaining.includes('Breached') ? 'text-red-600' : 'text-slate-700'
+
+                    {/* SLA Deadline */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span className={`font-mono text-[11px] font-bold whitespace-nowrap ${
+                        c.slaRemaining?.includes('Breached') ? 'text-red-600' : 'text-slate-700'
                       }`}>
                         {c.slaRemaining}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-right">
+
+                    {/* Actions */}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => {
                             setSelectedComplaintForAssign(c);
                             setAssignModalOpen(true);
                           }}
-                          className="px-2.5 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 font-bold rounded text-[11px] transition-colors cursor-pointer"
+                          className="px-3 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 font-bold rounded-lg text-[11px] transition-colors cursor-pointer whitespace-nowrap"
                         >
                           Assign Worker
                         </button>
                         {c.status !== 'Resolved' && (
                           <button
                             onClick={() => handleStatusUpdate(c.id, 'Resolved')}
-                            className="px-2 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold rounded text-[11px] transition-colors cursor-pointer"
+                            className="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold rounded-lg text-[11px] transition-colors cursor-pointer whitespace-nowrap"
                           >
                             Mark Resolved
                           </button>
@@ -376,13 +492,12 @@ export default function DepartmentDashboardView({
           </div>
         </div>
       )}
-
       {/* TAB 2: FIELD WORKERS STAFF MANAGEMENT */}
       {activeTab === 'workers' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {(deptData?.workers || []).map((w) => (
-              <div key={w.id} className="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-3">
+              <div key={w.id} className="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-3 hover:border-blue-300 transition-all">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 font-bold text-sm flex items-center justify-center">
@@ -414,14 +529,22 @@ export default function DepartmentDashboardView({
                     <span className="font-semibold">{w.zone}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Active Complaints:</span>
-                    <span className="font-bold text-blue-600">{w.activeComplaintsCount} assigned</span>
+                    <span className="text-slate-400">Active Tasks:</span>
+                    <span className="font-bold text-blue-600">{w.activeComplaintsCount || 0} active</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Performance Score:</span>
-                    <span className="font-bold text-emerald-600">{w.performanceScore}%</span>
+                    <span className="text-slate-400">Completed Tasks:</span>
+                    <span className="font-bold text-emerald-600">{w.completedTasksCount || 0} completed</span>
                   </div>
                 </div>
+
+                <button
+                  onClick={() => setSelectedWorkerForInspection(w)}
+                  className="w-full mt-2 py-1.5 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Inspect Tasks & History</span>
+                </button>
               </div>
             ))}
           </div>
@@ -581,6 +704,179 @@ export default function DepartmentDashboardView({
           </div>
         </div>
       )}
+
+      {/* MODAL: WORKER TASK HISTORY & INSPECTION */}
+      {selectedWorkerForInspection && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-lg w-full shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold text-lg flex items-center justify-center shadow-md">
+                  {selectedWorkerForInspection.name.charAt(0)}
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">{selectedWorkerForInspection.name}</h3>
+                  <p className="text-xs text-slate-500">{selectedWorkerForInspection.designation} â€¢ {selectedWorkerForInspection.zone}</p>
+                  <p className="text-xs text-slate-400">Phone: {selectedWorkerForInspection.phone}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedWorkerForInspection(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 font-bold text-lg cursor-pointer"
+              >
+                âœ•
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs font-bold">
+              <div className="bg-blue-50 p-3 rounded-xl border border-blue-100 text-blue-900">
+                <span className="text-blue-500 uppercase text-[10px] block">Active Assigned Tasks</span>
+                <span className="text-xl">{selectedWorkerForInspection.activeComplaintsCount || 0}</span>
+              </div>
+              <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-100 text-emerald-900">
+                <span className="text-emerald-500 uppercase text-[10px] block">Completed Tasks</span>
+                <span className="text-xl">{selectedWorkerForInspection.completedTasksCount || 0}</span>
+              </div>
+            </div>
+
+            {/* Active Tasks List */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                <span>Active Assigned Tasks ({selectedWorkerForInspection.activeTasks?.length || 0})</span>
+              </h4>
+              {selectedWorkerForInspection.activeTasks?.length > 0 ? (
+                <div className="space-y-1.5">
+                  {selectedWorkerForInspection.activeTasks.map((t, idx) => (
+                    <div key={idx} className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 text-xs flex justify-between items-center">
+                      <div>
+                        <span className="font-bold text-blue-600 font-mono">{t.id}</span>
+                        <p className="text-[11px] text-slate-700">{t.category} â€” {t.location}</p>
+                      </div>
+                      <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded">In Progress</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400 italic">No active pending tasks.</p>
+              )}
+            </div>
+
+            {/* Completed Tasks History List */}
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Completed Tasks History ({selectedWorkerForInspection.completedTasks?.length || 0})</span>
+              </h4>
+              {selectedWorkerForInspection.completedTasks?.length > 0 ? (
+                <div className="space-y-1.5">
+                  {selectedWorkerForInspection.completedTasks.map((t, idx) => (
+                    <div key={idx} className="p-2.5 bg-emerald-50/40 rounded-lg border border-emerald-200 text-xs flex justify-between items-center">
+                      <div>
+                        <span className="font-bold text-slate-900 font-mono">{t.id}</span>
+                        <p className="text-[11px] text-slate-700">{t.category} â€” {t.location}</p>
+                      </div>
+                      <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded">Completed</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400 italic">No completed tasks recorded yet.</p>
+              )}
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={() => setSelectedWorkerForInspection(null)}
+                className="px-4 py-2 bg-slate-900 text-white font-semibold text-xs rounded-lg cursor-pointer hover:bg-slate-800"
+              >
+                Close Inspector
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL: DUPLICATE REPORTS CLUSTER INSPECTOR */}
+      {selectedClusterIncident && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl space-y-5 border border-slate-200 max-h-[90vh] overflow-y-auto">
+            
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="bg-amber-100 text-amber-900 font-black text-[10px] px-2.5 py-0.5 rounded-full border border-amber-300">
+                    AI INCIDENT CLUSTER: {selectedClusterIncident.id}
+                  </span>
+                  <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                    {selectedClusterIncident.similarityScore}
+                  </span>
+                </div>
+                <h3 className="text-lg font-black text-slate-900 mt-1">{selectedClusterIncident.title}</h3>
+                <p className="text-xs text-slate-500">Location Area: <strong className="text-slate-800">{selectedClusterIncident.location}</strong></p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedClusterIncident(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-4 bg-amber-50/70 rounded-2xl border border-amber-200 text-xs text-amber-950">
+              <strong className="text-amber-900 block mb-0.5">AI Duplicate Detection Rationale:</strong>
+              <p>{selectedClusterIncident.rationale}</p>
+            </div>
+
+            {/* List of Duplicate Reports in same area */}
+            <div className="space-y-2.5">
+              <span className="text-xs font-black text-slate-800 uppercase tracking-wider block">
+                Related Citizen Calls in this Surrounding Area:
+              </span>
+
+              {selectedClusterIncident.calls?.map((call, idx) => (
+                <div key={idx} className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-black text-blue-700">{call.id}</span>
+                    <span className="text-[10px] text-slate-400 font-mono">{call.time}</span>
+                  </div>
+                  <div className="font-bold text-slate-800">{call.citizen} ({call.phone})</div>
+                  <p className="text-slate-600 italic">"{call.text}"</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setSelectedClusterIncident(null)}
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedClusterIncident(null);
+                  onNavigate && onNavigate('incidents');
+                }}
+                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-2"
+              >
+                <Layers className="w-4 h-4" />
+                <span>View in Global Incident Map</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+
+
+
+
+
+

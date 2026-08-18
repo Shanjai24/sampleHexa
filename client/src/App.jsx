@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 import EmergencyAlertModal from './components/EmergencyAlertModal';
+import FloatingChatbot from './components/FloatingChatbot';
 import { api } from './services/api.js';
 import { socket } from './services/socket.js';
 
@@ -36,12 +37,7 @@ import {
 } from './data/mockData';
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState({
-    name: 'Super Administrator',
-    role: 'SUPER_ADMIN',
-    email: 'superadmin@civicsense.gov.in',
-    view: 'super-admin'
-  });
+  const [currentUser, setCurrentUser] = useState(null);
 
   const [currentView, setCurrentView] = useState('super-admin');
   const [selectedDeptId, setSelectedDeptId] = useState('Water Board');
@@ -107,6 +103,7 @@ export default function App() {
 
   const handleSetCurrentUser = (user) => {
     setCurrentUser(user);
+    if (!user) { localStorage.removeItem('civicsense_token'); }
     if (user?.departmentId || user?.department) {
       setSelectedDeptId(user.departmentId || user.department);
     }
@@ -183,7 +180,22 @@ export default function App() {
     api.updateComplaintStatus(id, newStatus);
   };
 
-  const emergencyCount = complaints.filter(c => c.isEmergency || c.priority === 'CRITICAL').length;
+    const userDept = currentUser?.departmentId || currentUser?.department;
+  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'ADMIN' || currentUser?.name === 'Super Administrator';
+  const isCitizen = currentUser?.role === 'CITIZEN' || currentUser?.role?.toLowerCase().includes('citizen') || currentUser?.view === 'citizen-portal';
+
+  const emergencyCount = isCitizen ? 0 : complaints.filter(c => {
+    const isUnresolved = c.status !== 'Resolved' && c.status !== 'Closed';
+    const isHighRisk = c.isEmergency || c.priority === 'CRITICAL' || c.priority === 'EMERGENCY' || (c.urgencyScore && c.urgencyScore >= 80);
+    if (!isUnresolved || !isHighRisk) return false;
+
+    if (!isSuperAdmin && userDept) {
+      const cmpDept = (c.department || c.category || '').toLowerCase();
+      const targetDept = userDept.toLowerCase();
+      return cmpDept.includes(targetDept) || targetDept.includes(cmpDept);
+    }
+    return true;
+  }).length;
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans antialiased">
@@ -340,6 +352,14 @@ export default function App() {
           setCurrentView('live-calls');
         }}
       />
+
+      {/* Floating Citizen AI Chatbot (Bottom Right - Hidden on Fullscreen Chat View) */}
+      {currentView !== 'citizen-chatbot' && <FloatingChatbot />}
     </div>
   );
 }
+
+
+
+
+

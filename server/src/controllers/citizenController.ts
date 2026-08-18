@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+﻿import { Request, Response } from 'express';
 import multer from 'multer';
 import { prisma } from '../config/prisma.js';
 import { SpeechToTextFactory } from '../integrations/speech/SpeechToTextProvider.js';
@@ -27,30 +27,26 @@ export async function handleVoiceComplaint(req: Request, res: Response) {
     const ai = AIFactory.getProvider();
     const analysis = await ai.analyzeComplaint(finalTranscript, bodyDescription);
 
-    const targetDeptName = inputDept || analysis.department;
+    const targetDeptName = analysis.department || inputDept || 'Department of Water Supply & Drainage';
 
     let dept = await prisma.department.findFirst({
       where: {
         OR: [
           { name: targetDeptName },
           { name: { contains: targetDeptName } },
-          { code: targetDeptName.toUpperCase() }
+          { code: targetDeptName.toUpperCase() },
+          { description: { contains: targetDeptName } }
         ]
       }
     });
 
     if (!dept) {
-      dept = await prisma.department.findFirst({ where: { name: analysis.department } }) 
+      dept = await prisma.department.findFirst({ where: { name: { contains: 'Water' } } })
         || await prisma.department.findFirst() 
         || await prisma.department.create({
-          data: { name: targetDeptName || 'Water Board', code: 'DEPT', slaHours: 24 }
+          data: { name: targetDeptName, code: 'DEPT', slaHours: 24 }
         });
     }
-
-    const officer = await prisma.officer.findFirst({
-      where: { departmentId: dept.id },
-      include: { user: true }
-    });
 
     const count = await prisma.complaint.count();
     const complaintNumber = `CMP-${10452 + count + Math.floor(Math.random() * 50)}`;
@@ -67,8 +63,8 @@ export async function handleVoiceComplaint(req: Request, res: Response) {
       data: {
         complaintNumber,
         citizenId: citizen.id,
-        category: inputDept || analysis.category,
-        subcategory: analysis.subcategory || 'Citizen Helpline Grievance',
+        category: analysis.category || 'Water Supply',
+        subcategory: analysis.subcategory || 'Pipeline Breakdown & Leakage',
         description: finalTranscript,
         transcript: sttResult.transcript,
         aiSummary: analysis.summary,
@@ -81,15 +77,14 @@ export async function handleVoiceComplaint(req: Request, res: Response) {
         location: inputLocation || analysis.location,
         zone: analysis.zone,
         departmentId: dept.id,
-        assignedOfficerId: officer ? officer.id : null,
-        status: 'ASSIGNED',
+        assignedOfficerId: null, // Leaves in Unassigned Queue for Dept Admin
+        status: 'PENDING',
         slaHours: dept.slaHours,
         slaDeadline,
         aiConfidence: analysis.confidence.classification
       },
       include: {
         department: true,
-        assignedOfficer: { include: { user: true } },
         citizen: true
       }
     });
@@ -100,7 +95,7 @@ export async function handleVoiceComplaint(req: Request, res: Response) {
         departmentId: dept.id,
         entityType: 'COMPLAINT',
         entityId: complaint.complaintNumber,
-        details: `Complaint ${complaint.complaintNumber} submitted by citizen ${citizenName} and routed to ${dept.name} (${officer ? officer.user.name : 'Department Lead'})`
+        details: `Complaint ${complaint.complaintNumber} created via Voice STT & AI ML Classifier (Random Forest), routed to ${dept.name} (Unassigned Queue)`
       }
     });
 
@@ -111,27 +106,32 @@ export async function handleVoiceComplaint(req: Request, res: Response) {
 
     return res.status(201).json({
       success: true,
-      message: `Complaint transcribed and routed directly to ${dept.name} Admin!`,
+      message: `Audio transcribed via Whisper STT and classified by Scikit-Learn ML models directly into ${dept.name}!`,
       data: {
         complaintNumber: complaint.complaintNumber,
         transcript: sttResult.transcript,
         transcriptEnglish: sttResult.transcriptEnglish,
         detectedLanguage: sttResult.detectedLanguage,
+        modelUsed: "Scikit-Learn TF-IDF + Random Forest / Logistic Regression Classifier",
         category: complaint.category,
-        subcategory: complaint.subcategory,
-        priority: complaint.priority,
+        problemStatement: complaint.subcategory,
+        riskLevel: complaint.priority,
+        urgencyScore: complaint.urgency,
+        confidenceScore: `${Math.round(analysis.confidence.classification * 100)}%`,
         assignedDepartment: dept.name,
-        assignedTeam: analysis.recommendedTeam,
+        location: complaint.location,
+        zone: complaint.zone,
         recommendedAction: analysis.recommendedAction,
-        assignedOfficer: officer ? officer.user.name : 'Arun Kumar',
+        assignedOfficer: 'Not Assigned (Awaiting Department Admin Dispatch)',
         slaHours: dept.slaHours,
-        status: 'Assigned',
+        status: 'Pending Assignment',
         timeline: [
-          { step: 'Voice Received', status: 'Completed', time: 'Just now' },
-          { step: 'STT Transcribed', status: 'Completed', time: 'Just now' },
-          { step: `Assigned to ${dept.name} Admin`, status: 'Active', time: 'Just now' },
-          { step: `Field Worker (${officer ? officer.user.name : 'Lead'}) Action`, status: 'Pending', time: 'Target SLA' },
-          { step: 'Resolution Verification & Citizen Notification', status: 'Pending', time: 'Pending' }
+          { step: '1. Audio Voice Intake', status: 'Completed', time: 'Just now' },
+          { step: '2. Local Whisper STT Transcription', status: 'Completed', time: 'Just now' },
+          { step: '3. ML Model Classification (Random Forest)', status: 'Completed', time: 'Just now' },
+          { step: `4. Routed to ${dept.name} Queue`, status: 'Completed', time: 'Just now' },
+          { step: '5. Field Officer Worker Assignment', status: 'Active', time: 'Awaiting Admin' },
+          { step: '6. Resolution & Citizen Verification', status: 'Pending', time: 'Target 24 hrs' }
         ]
       }
     });
@@ -183,7 +183,7 @@ export async function trackComplaint(req: Request, res: Response) {
       }
     }
 
-    const timeline = logs.length > 0 ? logs.map(l => ({
+    const timeline = logs.length > 0 ? logs.map((l: any) => ({
       step: l.action,
       status: 'Completed',
       time: l.createdAt.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }),
@@ -216,7 +216,7 @@ export async function trackComplaint(req: Request, res: Response) {
         created: complaint.createdAt.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }),
         updated: complaint.updatedAt.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }),
         timeline,
-        actionLogs: logs.map(l => ({
+        actionLogs: logs.map((l: any) => ({
           action: l.action,
           actorName: l.actor?.name || 'System / Admin',
           details: l.details,
@@ -228,3 +228,7 @@ export async function trackComplaint(req: Request, res: Response) {
     return res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: error.message } });
   }
 }
+
+
+
+

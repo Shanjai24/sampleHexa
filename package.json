@@ -6,6 +6,8 @@
     "dev": "npm --prefix client run dev",
     "dev:client": "npm --prefix client run dev",
     "dev:server": "npm --prefix server run dev",
+    "dev:ai": "python app.py",
+    "dev:all": "python start_platform.py",
     "build:client": "npm --prefix client run build",
     "build:server": "npm --prefix server run build",
     "db:push": "npm --prefix server run db:push",

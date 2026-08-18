@@ -33,7 +33,7 @@ export async function getComplaints(req: Request, res: Response) {
       orderBy: { createdAt: 'desc' }
     });
 
-    const formatted = complaints.map((c) => {
+    const formatted = complaints.map((c: any) => {
       const now = new Date();
       const diffMs = c.slaDeadline.getTime() - now.getTime();
       let slaRemaining = "Resolved";
@@ -61,7 +61,7 @@ export async function getComplaints(req: Request, res: Response) {
         zone: c.zone,
         priority: c.priority,
         department: c.department.name,
-        assignedOfficer: c.assignedOfficer?.user.name || 'Arun Kumar',
+        assignedOfficer: c.assignedOfficer?.user.name || 'Unassigned',
         officerRole: c.assignedOfficer?.designation || `${c.zone} Maintenance Lead`,
         status: c.status === 'IN_PROGRESS' ? 'In Progress' : c.status === 'RESOLVED' ? 'Resolved' : c.status === 'ASSIGNED' ? 'Assigned' : c.status,
         slaTotalHours: c.slaHours,
@@ -114,7 +114,7 @@ export async function getComplaintById(req: Request, res: Response) {
       success: true,
       data: {
         ...complaint,
-        actionLogs: logs.map(l => ({
+        actionLogs: logs.map((l: any) => ({
           action: l.action,
           actorName: l.actor?.name || 'System / AI Assistant',
           actorRole: l.actor?.role || 'SYSTEM',
@@ -239,6 +239,13 @@ export async function updateComplaintStatus(req: Request, res: Response) {
       include: { department: true, assignedOfficer: { include: { user: true } }, citizen: true }
     });
 
+    if (dbStatus === 'RESOLVED' && existing.assignedOfficerId) {
+      await prisma.officer.update({
+        where: { id: existing.assignedOfficerId },
+        data: { availabilityStatus: 'AVAILABLE' }
+      }).catch(() => {});
+    }
+
     await prisma.auditLog.create({
       data: {
         action: `STATUS_${dbStatus}`,
@@ -288,6 +295,11 @@ export async function assignWorker(req: Request, res: Response) {
       },
       include: { department: true, assignedOfficer: { include: { user: true } }, citizen: true }
     });
+
+    await prisma.officer.update({
+      where: { id: worker.id },
+      data: { availabilityStatus: 'BUSY' }
+    }).catch(() => {});
 
     await prisma.auditLog.create({
       data: {
