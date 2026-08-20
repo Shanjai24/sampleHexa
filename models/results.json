@@ -5,13 +5,15 @@
     "recall": 1.0,
     "f1_score": 1.0,
     "classes": [
-      "Electricity",
-      "Health",
-      "Municipal",
-      "Other",
+      "Electricity Board",
+      "Fire & Rescue",
+      "Healthcare",
+      "Municipal Corporation",
       "Police",
+      "Public Works",
+      "Sanitation",
       "Transport",
-      "Water"
+      "Water Board"
     ]
   },
   "problemType": {
@@ -21,10 +23,21 @@
     "f1_score": 1.0,
     "classes": [
       "Billing Issue",
+      "Bridge Defect",
+      "Building Fire",
       "Bus Delay",
+      "Certificate Delay",
+      "Civic Amenities",
+      "Cylinder Explosion",
+      "Dangling Wire",
       "Doctor Absence",
+      "Electrical Fire",
+      "Encroachment",
+      "Food Safety",
+      "Garbage Fire",
       "Garbage Pile",
       "Hospital Supplies",
+      "Low Pressure",
       "Meter Defect",
       "Mosquito Hazard",
       "No Supply",
@@ -33,13 +46,20 @@
       "Pipe Damage",
       "Potholes",
       "Power Outage",
+      "Property Tax",
+      "Public Safety",
       "Sanitation",
+      "Sewage Overflow",
+      "Stray Animals",
       "Theft",
       "Traffic Signal",
       "Traffic Violation",
       "Transformer Fire",
+      "Transit Grievance",
+      "Vehicle Fire",
       "Voltage Fluctuation",
-      "Water Quality"
+      "Water Quality",
+      "Wildfire Hazard"
     ]
   },
   "urgency": {

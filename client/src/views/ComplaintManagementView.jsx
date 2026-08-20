@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, MapPin, Eye } from 'lucide-react';
+import { Search, MapPin, Eye, MessageSquare } from 'lucide-react';
 import PriorityBadge from '../components/PriorityBadge';
 import StatusBadge from '../components/StatusBadge';
 
@@ -14,13 +14,17 @@ export default function ComplaintManagementView({
   const [selectedStatus, setSelectedStatus] = useState('All');
 
   const filteredComplaints = complaints.filter((c) => {
-    const matchesSearch = 
-      c.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.citizen.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.category.toLowerCase().includes(searchQuery.toLowerCase());
+    const q = (searchQuery || '').toLowerCase();
+    const getStr = (v) => (v && typeof v === 'object' && v.name ? String(v.name) : String(v || ''));
+    const matchesSearch = !q ||
+      getStr(c.id).toLowerCase().includes(q) ||
+      getStr(c.citizen).toLowerCase().includes(q) ||
+      getStr(c.location).toLowerCase().includes(q) ||
+      getStr(c.category).toLowerCase().includes(q) ||
+      getStr(c.department).toLowerCase().includes(q);
 
-    const matchesDept = selectedDept === 'All' || c.department === selectedDept;
+    const cmpDeptStr = getStr(c.department || c.category);
+    const matchesDept = selectedDept === 'All' || cmpDeptStr === selectedDept || cmpDeptStr.includes(selectedDept);
     const matchesPriority = selectedPriority === 'All' || c.priority === selectedPriority;
     const matchesStatus = selectedStatus === 'All' || c.status === selectedStatus;
 
@@ -77,7 +81,20 @@ export default function ComplaintManagementView({
           <tbody className="divide-y divide-slate-200">
             {filteredComplaints.map((cmp) => (
               <tr key={cmp.id} onClick={() => onSelectComplaint(cmp)} className="hover:bg-slate-50 cursor-pointer">
-                <td className="py-3.5 px-4 font-mono font-bold text-blue-700">{cmp.id}</td>
+                <td className="py-3.5 px-4 whitespace-nowrap">
+                  {cmp.duplicateReportsCount > 1 && (
+                    <div className="mb-1">
+                      <span 
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-black tracking-wide shadow-2xs animate-pulse"
+                        title={`Same report mentioned ${cmp.duplicateReportsCount} times in ${cmp.location}! Grouped to prevent wasted work.`}
+                      >
+                        <MessageSquare className="w-3 h-3 fill-current text-white shrink-0" />
+                        <span>{cmp.duplicateReportsCount}</span>
+                      </span>
+                    </div>
+                  )}
+                  <div className="font-mono font-bold text-blue-700">{cmp.id}</div>
+                </td>
                 <td className="py-3.5 px-4 font-semibold text-slate-900">{cmp.citizen}</td>
                 <td className="py-3.5 px-4 font-medium text-slate-700">{cmp.category}</td>
                 <td className="py-3.5 px-4 text-slate-600">{cmp.location}</td>

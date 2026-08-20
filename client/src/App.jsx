@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 import EmergencyAlertModal from './components/EmergencyAlertModal';
@@ -180,9 +180,16 @@ export default function App() {
     api.updateComplaintStatus(id, newStatus);
   };
 
-    const userDept = currentUser?.departmentId || currentUser?.department;
+  const userDept = currentUser?.departmentId || currentUser?.department;
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'ADMIN' || currentUser?.name === 'Super Administrator';
-  const isCitizen = currentUser?.role === 'CITIZEN' || currentUser?.role?.toLowerCase().includes('citizen') || currentUser?.view === 'citizen-portal';
+  const isCitizen = currentUser?.role === 'CITIZEN' || currentUser?.role?.toLowerCase?.().includes('citizen') || currentUser?.view === 'citizen-portal';
+
+  const getDeptStr = (val) => {
+    if (!val) return '';
+    if (typeof val === 'string') return val;
+    if (typeof val === 'object' && val.name) return String(val.name);
+    return String(val);
+  };
 
   const emergencyCount = isCitizen ? 0 : complaints.filter(c => {
     const isUnresolved = c.status !== 'Resolved' && c.status !== 'Closed';
@@ -190,8 +197,8 @@ export default function App() {
     if (!isUnresolved || !isHighRisk) return false;
 
     if (!isSuperAdmin && userDept) {
-      const cmpDept = (c.department || c.category || '').toLowerCase();
-      const targetDept = userDept.toLowerCase();
+      const cmpDept = getDeptStr(c.department || c.category).toLowerCase();
+      const targetDept = getDeptStr(userDept).toLowerCase();
       return cmpDept.includes(targetDept) || targetDept.includes(cmpDept);
     }
     return true;

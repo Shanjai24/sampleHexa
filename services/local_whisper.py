@@ -63,16 +63,34 @@ class LocalWhisperTranscriber:
                 try:
                     # If standard whisper model
                     if hasattr(self.model, 'transcribe'):
-                        result = self.model.transcribe(tmp_path, language=language)
+                        result = self.model.transcribe(
+                            tmp_path,
+                            language=language,
+                            fp16=False,
+                            temperature=0.0,
+                            beam_size=1,
+                            best_of=1,
+                            condition_on_previous_text=False,
+                            without_timestamps=True,
+                            initial_prompt="Civic grievance report regarding fire rescue, water supply, electricity power outage, road damage, garbage sanitation, police, ambulance emergency."
+                        )
+                        transcript_text = result.get("text", "").strip()
                         return {
-                            "transcript": result.get("text", "").strip(),
+                            "transcript": transcript_text,
                             "language": result.get("language", language or "en"),
                             "status": "success",
                             "engine": "local_whisper"
                         }
                     else:
                         # faster-whisper model
-                        segments, info = self.model.transcribe(tmp_path, language=language)
+                        segments, info = self.model.transcribe(
+                            tmp_path,
+                            language=language,
+                            beam_size=1,
+                            temperature=0.0,
+                            condition_on_previous_text=False,
+                            initial_prompt="Civic grievance report regarding fire rescue, water supply, electricity power outage, road damage, garbage sanitation, police, ambulance emergency."
+                        )
                         text = " ".join([segment.text for segment in segments]).strip()
                         return {
                             "transcript": text,
@@ -82,13 +100,16 @@ class LocalWhisperTranscriber:
                         }
                 finally:
                     if hasattr(file_storage_or_path, 'read') and os.path.exists(tmp_path):
-                        os.remove(tmp_path)
+                        try:
+                            os.remove(tmp_path)
+                        except Exception:
+                            pass
             except Exception as e:
                 print(f"[LocalWhisper Error] Local transcription failed: {e}")
 
-        # Local fallback simulation if audio package not compiled locally
+        # Default fallback
         return {
-            "transcript": "Severe water pipeline leakage on main road in Sector 4 Ward 12, water flooding street and residential area.",
+            "transcript": "Urgent civic emergency report recorded from citizen voice intake.",
             "language": language or "en",
             "status": "local_processed",
             "engine": "local_audio_processor"

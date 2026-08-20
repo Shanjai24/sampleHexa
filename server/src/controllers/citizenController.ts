@@ -1,4 +1,4 @@
-﻿import { Request, Response } from 'express';
+import { Request, Response } from 'express';
 import multer from 'multer';
 import { prisma } from '../config/prisma.js';
 import { SpeechToTextFactory } from '../integrations/speech/SpeechToTextProvider.js';
@@ -27,7 +27,7 @@ export async function handleVoiceComplaint(req: Request, res: Response) {
     const ai = AIFactory.getProvider();
     const analysis = await ai.analyzeComplaint(finalTranscript, bodyDescription);
 
-    const targetDeptName = analysis.department || inputDept || 'Department of Water Supply & Drainage';
+    const targetDeptName = analysis.department || inputDept || 'Municipal Corporation';
 
     let dept = await prisma.department.findFirst({
       where: {
@@ -41,11 +41,33 @@ export async function handleVoiceComplaint(req: Request, res: Response) {
     });
 
     if (!dept) {
-      dept = await prisma.department.findFirst({ where: { name: { contains: 'Water' } } })
-        || await prisma.department.findFirst() 
-        || await prisma.department.create({
-          data: { name: targetDeptName, code: 'DEPT', slaHours: 24 }
-        });
+      const kw = targetDeptName.toLowerCase();
+      if (kw.includes('fire') || kw.includes('rescue')) {
+        dept = await prisma.department.findFirst({ where: { name: { contains: 'Fire' } } });
+      } else if (kw.includes('elect') || kw.includes('power')) {
+        dept = await prisma.department.findFirst({ where: { name: { contains: 'Elect' } } });
+      } else if (kw.includes('sanit') || kw.includes('waste') || kw.includes('drain') || kw.includes('sewage')) {
+        dept = await prisma.department.findFirst({ where: { name: { contains: 'Sanit' } } });
+      } else if (kw.includes('road') || kw.includes('work') || kw.includes('pothole') || kw.includes('pwd')) {
+        dept = await prisma.department.findFirst({ where: { name: { contains: 'Works' } } });
+      } else if (kw.includes('police') || kw.includes('crime') || kw.includes('law')) {
+        dept = await prisma.department.findFirst({ where: { name: { contains: 'Police' } } });
+      } else if (kw.includes('health') || kw.includes('hospital') || kw.includes('medic')) {
+        dept = await prisma.department.findFirst({ where: { name: { contains: 'Health' } } });
+      } else if (kw.includes('trans') || kw.includes('bus')) {
+        dept = await prisma.department.findFirst({ where: { name: { contains: 'Trans' } } });
+      } else if (kw.includes('water') || kw.includes('pipe')) {
+        dept = await prisma.department.findFirst({ where: { name: { contains: 'Water' } } });
+      } else {
+        dept = await prisma.department.findFirst({ where: { name: { contains: 'Municipal' } } })
+          || await prisma.department.findFirst();
+      }
+    }
+
+    if (!dept) {
+      dept = await prisma.department.create({
+        data: { name: targetDeptName, code: 'DEPT', slaHours: 24 }
+      });
     }
 
     const count = await prisma.complaint.count();
@@ -57,6 +79,23 @@ export async function handleVoiceComplaint(req: Request, res: Response) {
       citizen = await prisma.citizen.create({
         data: { name: citizenName, phone, preferredLanguage: sttResult.detectedLanguage, zone: analysis.zone }
       });
+    }
+
+    const rawLat = parseFloat(req.body.latitude);
+    const rawLng = parseFloat(req.body.longitude);
+    const locLower = (inputLocation || analysis.location || '').toLowerCase();
+
+    let lat = !isNaN(rawLat) ? rawLat : 13.0827;
+    let lng = !isNaN(rawLng) ? rawLng : 80.2707;
+
+    if (isNaN(rawLat) || isNaN(rawLng)) {
+      if (locLower.includes('annur')) { lat = 11.2336; lng = 77.1332; }
+      else if (locLower.includes('karumathampatti')) { lat = 11.1112; lng = 77.1812; }
+      else if (locLower.includes('avinashi')) { lat = 11.1928; lng = 77.2687; }
+      else if (locLower.includes('coimbatore') || locLower.includes('cbe')) { lat = 11.0168; lng = 76.9558; }
+      else if (locLower.includes('ambattur')) { lat = 13.1143; lng = 80.1548; }
+      else if (locLower.includes('anna nagar')) { lat = 13.0850; lng = 80.2101; }
+      else if (locLower.includes('t nagar') || locLower.includes('t.nagar')) { lat = 13.0418; lng = 80.2341; }
     }
 
     const complaint = await prisma.complaint.create({
@@ -75,6 +114,8 @@ export async function handleVoiceComplaint(req: Request, res: Response) {
         emergencyDetected: analysis.emergency,
         emergencyType: analysis.emergencyType,
         location: inputLocation || analysis.location,
+        latitude: lat,
+        longitude: lng,
         zone: analysis.zone,
         departmentId: dept.id,
         assignedOfficerId: null, // Leaves in Unassigned Queue for Dept Admin

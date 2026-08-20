@@ -20,7 +20,7 @@ def haversine_distance_meters(lat1, lng1, lat2, lng2):
     return R * c
 
 class GeoClusterer:
-    RADIUS_THRESHOLD_METERS = 500.0  # 500 meters threshold
+    RADIUS_THRESHOLD_METERS = 6000.0  # 6.0 km radius threshold around reported location
 
     def __init__(self):
         # In-memory incident group cache for Python microservice

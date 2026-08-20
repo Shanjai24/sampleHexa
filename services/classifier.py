@@ -4,13 +4,20 @@ import numpy as np
 
 class ComplaintClassifier:
     DEPARTMENT_MAP = {
-        "Water": "Department of Water Supply & Drainage",
-        "Electricity": "State Electricity Distribution Corporation",
-        "Transport": "Metropolitan Transport & Roadways Board",
-        "Police": "City Police & Law Enforcement Bureau",
-        "Health": "Public Health & Sanitation Department",
-        "Municipal": "Municipal Corporation & Civic Services",
-        "Other": "General Citizen Grievance Cell"
+        "Fire & Rescue": "Fire & Rescue",
+        "Water Board": "Water Board",
+        "Electricity Board": "Electricity Board",
+        "Sanitation": "Sanitation",
+        "Public Works": "Public Works",
+        "Police": "Police",
+        "Healthcare": "Healthcare",
+        "Transport": "Transport",
+        "Municipal Corporation": "Municipal Corporation",
+        "Fire": "Fire & Rescue",
+        "Water": "Water Board",
+        "Electricity": "Electricity Board",
+        "Health": "Healthcare",
+        "Municipal": "Municipal Corporation"
     }
 
     def __init__(self, models_dir="models"):
@@ -61,8 +68,9 @@ class ComplaintClassifier:
         sen_pred = str(self.sentiment_model.predict(features)[0])
         department = self.DEPARTMENT_MAP.get(cat_pred, "General Citizen Grievance Cell")
 
-        urgency_num = 95 if urg_pred == "CRITICAL" else 80 if urg_pred == "HIGH" else 35 if urg_pred == "LOW" else 60
-        risk_level = "CRITICAL" if urg_pred == "CRITICAL" else "HIGH" if urg_pred == "HIGH" else "MEDIUM"
+        urg_upper = urg_pred.upper()
+        urgency_num = 99 if ("EMERGENCY" in urg_upper or "CRITICAL" in urg_upper) else 85 if "HIGH" in urg_upper else 35 if "LOW" in urg_upper else 60
+        risk_level = "CRITICAL" if ("EMERGENCY" in urg_upper or "CRITICAL" in urg_upper or cat_pred == "Fire") else "HIGH" if "HIGH" in urg_upper else "MEDIUM"
 
         return {
             "category": str(cat_pred),

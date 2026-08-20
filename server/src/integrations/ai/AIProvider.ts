@@ -1,4 +1,4 @@
-﻿export interface AIAnalysisOutput {
+export interface AIAnalysisOutput {
   language: string;
   category: string;
   subcategory: string;
@@ -31,13 +31,13 @@ export class MockAIProvider implements IAIProvider {
   async analyzeComplaint(transcript: string, rawInput?: string): Promise<AIAnalysisOutput> {
     const text = (transcript + ' ' + (rawInput || '')).toLowerCase();
 
-    const isFire = text.includes('fire') || text.includes('à®ªà¯à®•à¯ˆ') || text.includes('smoke') || text.includes('à®¤à¯€à®ªà¯à®ªà®±à¯à®±à®¿') || text.includes('disaster');
-    const isElec = text.includes('elec') || text.includes('power') || text.includes('spark') || text.includes('light') || text.includes('transformer') || text.includes('à®®à®¿à®©à¯à®šà®¾à®°à®®à¯');
-    const isSan = text.includes('sanitat') || text.includes('garbage') || text.includes('waste') || text.includes('drain') || text.includes('sewage') || text.includes('à®šà®¾à®•à¯à®•à®Ÿà¯ˆ');
-    const isPolice = text.includes('police') || text.includes('traffic') || text.includes('crime') || text.includes('theft') || text.includes('law');
-    const isHealth = text.includes('health') || text.includes('hospital') || text.includes('doctor') || text.includes('ambulance') || text.includes('108');
-    const isTrans = text.includes('trans') || text.includes('bus') || text.includes('mtc') || text.includes('vehicle');
-    const isPwd = text.includes('public works') || text.includes('road') || text.includes('bridge') || text.includes('pothole') || text.includes('pwd');
+    const isFire = text.includes('fire') || text.includes('rescue') || text.includes('station') || text.includes('smoke') || text.includes('flame') || text.includes('blaze') || text.includes('burn') || text.includes('cylinder') || text.includes('explosion') || text.includes('aag') || text.includes('thee') || text.includes('தீ') || text.includes('புகை') || text.includes('தீப்பற்றி') || text.includes('disaster');
+    const isElec = text.includes('elec') || text.includes('power') || text.includes('spark') || text.includes('light') || text.includes('transformer') || text.includes('current') || text.includes('voltage') || text.includes('மின்சாரம்');
+    const isSan = text.includes('sanitat') || text.includes('garbage') || text.includes('waste') || text.includes('drain') || text.includes('sewage') || text.includes('kachra') || text.includes('சாக்கடை');
+    const isPolice = text.includes('police') || text.includes('traffic') || text.includes('crime') || text.includes('theft') || text.includes('robbery') || text.includes('law');
+    const isHealth = text.includes('health') || text.includes('hospital') || text.includes('doctor') || text.includes('ambulance') || text.includes('108') || text.includes('medical');
+    const isTrans = text.includes('trans') || text.includes('bus') || text.includes('mtc') || text.includes('vehicle') || text.includes('pothole');
+    const isPwd = text.includes('public works') || text.includes('road') || text.includes('bridge') || text.includes('pwd');
     const isCorp = text.includes('municipal') || text.includes('gcc') || text.includes('tax') || text.includes('corporation');
 
     let category = "Water Supply";
@@ -48,18 +48,18 @@ export class MockAIProvider implements IAIProvider {
     let priority = "HIGH";
     let emergency = false;
     let emergencyType: string | undefined = undefined;
-    let summary = transcript.length > 10 ? (transcript.length > 140 ? transcript.slice(0, 140) + "..." : transcript) : "Water supply disruption or pipeline issue reported by citizen.";
+    let summary = transcript.length > 10 ? (transcript.length > 140 ? transcript.slice(0, 140) + "..." : transcript) : "Civic complaint reported by citizen.";
 
     if (isFire) {
       category = "Fire Emergency";
-      subcategory = "Structural Fire & Smoke";
+      subcategory = "Structural Fire & Rescue";
       department = "Fire & Rescue";
       team = "Ambattur Fire Tender 1";
-      action = "Immediate dispatch of fire tender squad";
+      action = "Immediate dispatch of fire tender and rescue squad";
       priority = "CRITICAL";
       emergency = true;
-      emergencyType = "Structural Fire";
-      summary = "Active fire emergency or smoke report near commercial facility.";
+      emergencyType = "Structural Fire & Rescue";
+      summary = "Active fire emergency or rescue requirement reported by citizen.";
     } else if (isElec) {
       category = "Electricity Boards";
       subcategory = "Power Line Breakdown & Transformer";
@@ -201,7 +201,17 @@ export class PythonAIProvider implements IAIProvider {
         location: "Anna Nagar",
         zone: "Zone 4",
         summary: data.summary || transcript,
-        department: category.includes("Water") ? "Water Board" : category.includes("Fire") ? "Fire & Rescue" : category.includes("Electric") ? "Electricity Board" : category,
+        department: classification.department || (
+          category.includes("Water") ? "Water Board" :
+          category.includes("Fire") ? "Fire & Rescue" :
+          category.includes("Electric") ? "Electricity Board" :
+          category.includes("Sanit") ? "Sanitation" :
+          category.includes("Public Works") || category.includes("Road") ? "Public Works" :
+          category.includes("Police") ? "Police" :
+          category.includes("Health") ? "Healthcare" :
+          category.includes("Transport") ? "Transport" :
+          category.includes("Municipal") ? "Municipal Corporation" : category
+        ),
         recommendedTeam: "Zone 4 Rapid Response Unit",
         recommendedAction: data.reasoning || "Inspect reported incident site immediately.",
         confidence: {

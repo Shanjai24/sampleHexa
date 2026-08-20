@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Building2, Users, FileText, CheckCircle2, Clock, AlertTriangle, Flame, 
   UserPlus, ShieldAlert, ArrowUpRight, Search, Filter, RefreshCw, Activity,
@@ -146,11 +146,11 @@ export default function DepartmentDashboardView({
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
-      c.id.toLowerCase().includes(q) ||
-      c.citizen.toLowerCase().includes(q) ||
-      c.location.toLowerCase().includes(q) ||
-      c.category.toLowerCase().includes(q) ||
-      c.description.toLowerCase().includes(q)
+      (c.id ? String(c.id).toLowerCase().includes(q) : false) ||
+      (c.citizen ? String(c.citizen).toLowerCase().includes(q) : false) ||
+      (c.location ? String(c.location).toLowerCase().includes(q) : false) ||
+      (c.category ? String(c.category).toLowerCase().includes(q) : false) ||
+      (c.description ? String(c.description).toLowerCase().includes(q) : false)
     );
   });
 
@@ -379,7 +379,7 @@ export default function DepartmentDashboardView({
               <tbody className="divide-y divide-slate-100 font-medium">
                 {filteredComplaints.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
-                    {/* Ticket ID Column with Red Emerging Spike Pill directly above blue ID */}
+                    {/* Ticket ID Column with Red Duplicate Alert Message Icon Badge directly above blue ID */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       {c.duplicateReportsCount > 1 && (
                         <div className="mb-1.5">
@@ -391,18 +391,19 @@ export default function DepartmentDashboardView({
                               location: `${c.location}, ${c.zone}`,
                               similarityScore: '96% Semantic Similarity',
                               rationale: `AI detected ${c.duplicateReportsCount} citizens reporting the exact same problem in ${c.location}. Automatically deduplicated into this single master ticket.`,
-                              calls: c.groupedCalls.map(g => ({
+                              calls: (c.groupedCalls || []).map(g => ({
                                 id: g.id,
                                 citizen: g.citizen,
                                 phone: g.phone,
-                                time: g.created || 'Recent',
+                                time: g.time || 'Recent',
                                 text: g.description
                               }))
                             })}
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-100 hover:bg-red-200 text-red-700 border border-red-200 text-[10px] font-black transition-all cursor-pointer animate-pulse shadow-2xs"
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-[11px] font-black tracking-wide shadow-xs transition-all cursor-pointer animate-pulse"
+                            title={`Same report mentioned ${c.duplicateReportsCount} times in ${c.location}! Click to view duplicate caller reports.`}
                           >
-                            <Flame className="w-3 h-3 text-red-600" />
-                            <span>{c.duplicateReportsCount} Reports in Area</span>
+                            <MessageSquare className="w-3.5 h-3.5 fill-current text-white shrink-0" />
+                            <span>{c.duplicateReportsCount}</span>
                           </button>
                         </div>
                       )}

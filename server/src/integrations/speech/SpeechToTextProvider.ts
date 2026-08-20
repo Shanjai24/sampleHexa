@@ -1,4 +1,4 @@
-﻿export interface TranscriptionResult {
+export interface TranscriptionResult {
   transcript: string;
   transcriptEnglish: string;
   detectedLanguage: string;
@@ -20,8 +20,8 @@ export class MockSpeechToTextProvider implements ISpeechToTextProvider {
       };
     }
     return {
-      transcript: "Heavy drinking water pipeline breakdown and leakage reported flooding local street.",
-      transcriptEnglish: "Heavy drinking water pipeline breakdown and leakage reported flooding local street.",
+      transcript: "Emergency grievance reported by citizen.",
+      transcriptEnglish: "Emergency grievance reported by citizen.",
       detectedLanguage: "English",
       confidence: 0.984
     };
@@ -36,8 +36,8 @@ export class PythonWhisperSTTProvider implements ISpeechToTextProvider {
     try {
       if (Buffer.isBuffer(audioBufferOrPath)) {
         const formData = new FormData();
-        const blob = new Blob([new Uint8Array(audioBufferOrPath)], { type: 'audio/wav' });
-        formData.append('audio', blob, 'call.wav');
+        const blob = new Blob([new Uint8Array(audioBufferOrPath)], { type: 'audio/webm' });
+        formData.append('audio', blob, 'call.webm');
 
         const res = await fetch(`${this.pythonUrl}/transcribe`, {
           method: 'POST',
@@ -47,8 +47,8 @@ export class PythonWhisperSTTProvider implements ISpeechToTextProvider {
         if (res.ok) {
           const data = await res.json() as any;
           return {
-            transcript: data.transcript || "Heavy drinking water pipeline leakage reported.",
-            transcriptEnglish: data.transcriptEnglish || data.transcript || "Heavy drinking water pipeline leakage reported.",
+            transcript: data.transcript || "Grievance voice report received.",
+            transcriptEnglish: data.transcriptEnglish || data.transcript || "Grievance voice report received.",
             detectedLanguage: data.language === 'ta' ? 'Tamil' : 'English',
             confidence: data.confidence || 0.95
           };
